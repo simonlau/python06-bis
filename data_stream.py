@@ -63,6 +63,8 @@ def is_str_list(val: list[Any]) -> TypeGuard[list[str]]:
 
 
 def is_log(val: dict[Any, Any]) -> TypeGuard[Log]:
+    if "log_level" not in val:
+        return False
     return val["log_level"] in ALLOWED_LOG_LEVELS and isinstance(
         val["log_message"], str
     )
@@ -79,13 +81,13 @@ class NumericProcessor(DataProcessor):
     def validate(self, data: Any) -> bool:  # ruff: ignore[no-self-use]
         match data:
             case int() | float():
-                return True
+                return is_int_or_float_but_not_bool(data)
             case list():
-                return is_int_or_float_list(data)
+                return is_int_or_float_list(data) and len(data) > 0
             case _:
                 return False
 
-    def ingest(self, data: float | list[int] | list[float]) -> None:
+    def ingest(self, data: NumericData) -> None:
         if not self.validate(data):
             msg = "Improper numeric data"
             raise ValueError(msg)
@@ -107,11 +109,11 @@ class TextProcessor(DataProcessor):
             case str():
                 return True
             case list():
-                return is_str_list(data)
+                return is_str_list(data) and len(data) > 0
             case _:
                 return False
 
-    def ingest(self, data: str | list[str]) -> None:
+    def ingest(self, data: TextData) -> None:
         if not self.validate(data):
             msg = "Improper numeric data"
             raise ValueError(msg)
@@ -133,11 +135,11 @@ class LogProcessor(DataProcessor):
             case dict():
                 return is_log(data)
             case list():
-                return is_log_list(data)
+                return is_log_list(data) and len(data) > 0
             case _:
                 return False
 
-    def ingest(self, data: Log | list[Log]) -> None:
+    def ingest(self, data: LogData) -> None:
         if not self.validate(data):
             msg = "Improper numeric data"
             raise ValueError(msg)
