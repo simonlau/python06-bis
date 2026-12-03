@@ -3,7 +3,7 @@
 # ruff: file-ignore[any-type]
 
 from abc import ABC, abstractmethod
-from typing import Any, Final, Literal, TypedDict, TypeGuard
+from typing import Any, Final, Literal, TypeAlias, TypedDict, TypeGuard
 
 LogLevel = Literal["NOTICE", "ERROR"]
 ALLOWED_LOG_LEVELS: Final[set[str]] = {"NOTICE", "ERROR"}
@@ -14,19 +14,23 @@ class Log(TypedDict):
     log_message: str
 
 
+NumericData: TypeAlias = int | float | list[int | float]
+TextData: TypeAlias = str | list[str]
+LogData: TypeAlias = Log | list[Log]
+
+
 class DataProcessor(ABC):
     _list: list[str]
-    _outputted: int
+    _output: list[str]
 
     def __init__(self) -> None:
         self._list: list[str] = []
-        self._outputted = 0
+        self._output: list[str] = []
 
     def output(self) -> tuple[int, str]:
-        i = self._outputted
-        self._outputted += 1
         s = self._list.pop(0)
-        return i, s
+        self._output.append(s)
+        return len(self._output) - 1, s
 
     @abstractmethod
     def validate(self, data: Any) -> bool:
@@ -50,6 +54,8 @@ def is_str_list(val: list[Any]) -> TypeGuard[list[str]]:
 
 
 def is_log(val: dict[Any, Any]) -> TypeGuard[Log]:
+    if "log_level" not in val:
+        return False
     return val["log_level"] in ALLOWED_LOG_LEVELS and isinstance(
         val["log_message"], str
     )
@@ -66,13 +72,13 @@ class NumericProcessor(DataProcessor):
     def validate(self, data: Any) -> bool:  # ruff: ignore[no-self-use]
         match data:
             case int() | float():
-                return True
+                return is_int_or_float_but_not_bool(data)
             case list():
-                return is_int_or_float_list(data)
+                return is_int_or_float_list(data) and len(data) > 0
             case _:
                 return False
 
-    def ingest(self, data: float | list[int] | list[float]) -> None:
+    def ingest(self, data: NumericData) -> None:
         if not self.validate(data):
             msg = "Improper numeric data"
             raise ValueError(msg)
@@ -94,13 +100,13 @@ class TextProcessor(DataProcessor):
             case str():
                 return True
             case list():
-                return is_str_list(data)
+                return is_str_list(data) and len(data) > 0
             case _:
                 return False
 
-    def ingest(self, data: str | list[str]) -> None:
+    def ingest(self, data: TextData) -> None:
         if not self.validate(data):
-            msg = "Improper numeric data"
+            msg = "Improper text data"
             raise ValueError(msg)
         match data:
             case str():
@@ -120,13 +126,13 @@ class LogProcessor(DataProcessor):
             case dict():
                 return is_log(data)
             case list():
-                return is_log_list(data)
+                return is_log_list(data) and len(data) > 0
             case _:
                 return False
 
     def ingest(self, data: Log | list[Log]) -> None:
         if not self.validate(data):
-            msg = "Improper numeric data"
+            msg = "Improper log data"
             raise ValueError(msg)
         match data:
             case {
@@ -166,11 +172,12 @@ def run_numeric_processor() -> None:
         print(f"Got exception: {error}")
     data = [1, 2, 3, 4, 5]
     print(f"Processing data: {data}")
-    np.ingest(data)
+    np.ingest(data)  # ty: ignore[invalid-argument-type]
     limit = 3
     log_extract(3)
-    for i in range(limit):
-        print(f"Numeric value {i}: {np.output()[1]}")
+    for _ in range(limit):
+        num, output = np.output()
+        print(f"Numeric value {num}: {output}")
 
 
 def run_text_processor() -> None:
@@ -183,8 +190,9 @@ def run_text_processor() -> None:
     tp.ingest(data)
     limit = 1
     log_extract(1)
-    for i in range(limit):
-        print(f"Text value {i}: {tp.output()[1]}")
+    for _ in range(limit):
+        num, output = tp.output()
+        print(f"Numeric value {num}: {output}")
 
 
 def run_log_processor() -> None:
@@ -200,8 +208,9 @@ def run_log_processor() -> None:
     lp.ingest(logs)
     limit = 2
     log_extract(limit)
-    for i in range(limit):
-        print(f"Log Entry {i}: {lp.output()[1]}")
+    for _ in range(limit):
+        num, output = lp.output()
+        print(f"Log Entry {num}: {output}")
 
 
 def main() -> None:
